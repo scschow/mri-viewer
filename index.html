@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>MRI Viewer</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+body { background:#0d0d0d; color:#ddd; font-family:-apple-system,monospace; min-height:100vh; padding:8px; display:flex; flex-direction:column; gap:8px; align-items:center; }
+h1 { font-size:0.75rem; color:#777; letter-spacing:3px; }
+.mode-row { display:flex; gap:6px; width:100%; max-width:820px; }
+.mode-btn { flex:1; padding:6px 4px; font-size:0.7rem; font-family:monospace; background:#1a1a1a; color:#666; border:1px solid #333; cursor:pointer; touch-action:manipulation; }
+.mode-btn.active { background:#0a2020; color:#0af; border-color:#0af; }
+#compare { display:flex; gap:6px; width:100%; max-width:820px; }
+#single-panel { width:100%; max-width:500px; display:none; flex-direction:column; gap:5px; }
+.panel { flex:1; display:flex; flex-direction:column; gap:4px; min-width:0; }
+.series-select { width:100%; background:#111; color:#0f0; border:1px solid #2a2a2a; font-family:-apple-system,monospace; font-size:0.65rem; padding:4px 6px; }
+.viewport { position:relative; width:100%; background:#000; border:1px solid #222; overflow:hidden; aspect-ratio:1/1; }
+.mri-img { position:absolute; top:0; left:0; width:100%; height:100%; object-fit:contain; transform-origin:center center; user-select:none; pointer-events:none; }
+.overlay-tl { position:absolute; top:4px; left:4px; font-size:0.6rem; color:#0f0; text-shadow:0 0 3px #000; pointer-events:none; line-height:1.4; }
+.overlay-tr { position:absolute; top:4px; right:4px; font-size:0.6rem; color:#0af; text-shadow:0 0 3px #000; pointer-events:none; }
+.panel-slider { width:100%; accent-color:#0f0; cursor:pointer; height:4px; }
+.btn-row { display:flex; gap:3px; justify-content:center; flex-wrap:wrap; }
+button { background:#1a1a1a; color:#ccc; border:1px solid #333; padding:5px 8px; cursor:pointer; font-family:monospace; font-size:0.7rem; touch-action:manipulation; }
+button:active { background:#333; }
+.play-btn { min-width:58px; }
+.panel-controls { background:#111; border:1px solid #1e1e1e; padding:6px 8px; display:flex; flex-direction:column; gap:4px; }
+.ctrl-title { font-size:0.55rem; color:#555; letter-spacing:2px; }
+.ctrl-row { display:flex; align-items:center; gap:5px; }
+.ctrl-label { font-size:0.6rem; color:#777; width:62px; flex-shrink:0; }
+.ctrl-slider { flex:1; accent-color:#0af; cursor:pointer; height:3px; }
+.ctrl-value { font-size:0.6rem; color:#0af; width:30px; text-align:right; flex-shrink:0; }
+.ctrl-reset { font-size:0.55rem; padding:2px 5px; background:#111; color:#555; border:1px solid #222; cursor:pointer; }
+#sync-bar { display:flex; align-items:center; gap:6px; font-size:0.65rem; color:#555; width:100%; max-width:820px; }
+.sync-btn { padding:3px 10px; font-family:monospace; font-size:0.65rem; background:#1a1a1a; color:#666; border:1px solid #333; cursor:pointer; touch-action:manipulation; }
+.sync-btn.active { background:#0a2020; color:#0af; border-color:#0af; }
+</style>
+</head>
+<body>
+<h1>MRI VIEWER</h1>
+<div class="mode-row">
+  <button class="mode-btn" id="modeSingle" onclick="setMode('single')">Single</button>
+  <button class="mode-btn active" id="modeCompare" onclick="setMode('compare')">Compare</button>
+</div>
+<div id="compare">
+  <div class="panel" id="panelL">
+    <select class="series-select" id="selectL" onchange="changeSeries('L')"></select>
+    <div class="viewport" id="viewportL"><img class="mri-img" id="imgL" src=""/><div class="overlay-tl">SLICE <span id="numL">0</span>/<span id="totalL">0</span></div><div class="overlay-tr">Z:<span id="zoomL">1.0</span>×</div></div>
+    <input class="panel-slider" id="sliderL" type="range" min="0" max="0" value="0"/>
+    <div class="btn-row"><button onclick="step('L',-1)">‹</button><button class="play-btn" id="playL" onclick="togglePlay('L')">▶</button><button onclick="step('L',1)">›</button><button onclick="resetZoom('L')">⊡</button></div>
+    <div class="panel-controls"><div class="ctrl-title">LEFT IMAGE</div>
+      <div class="ctrl-row"><span class="ctrl-label">Brightness</span><input class="ctrl-slider" type="range" id="brtL" min="0" max="400" value="100"><span class="ctrl-value" id="brtLv">1.0×</span><button class="ctrl-reset" onclick="resetCtrl('L','brt')">↺</button></div>
+      <div class="ctrl-row"><span class="ctrl-label">Contrast</span><input class="ctrl-slider" type="range" id="conL" min="0" max="400" value="100"><span class="ctrl-value" id="conLv">1.0×</span><button class="ctrl-reset" onclick="resetCtrl('L','con')">↺</button></div>
+      <div class="ctrl-row"><span class="ctrl-label">Gain</span><input class="ctrl-slider" type="range" id="gainL" min="0" max="400" value="100"><span class="ctrl-value" id="gainLv">1.0×</span><button class="ctrl-reset" onclick="resetCtrl('L','gain')">↺</button></div>
+      <div class="ctrl-row"><span class="ctrl-label">Zoom</span><input class="ctrl-slider" type="range" id="zoomSliderL" min="50" max="500" value="100"><span class="ctrl-value" id="zoomSliderLv">1.0×</span><button class="ctrl-reset" onclick="resetZoom('L')">↺</button></div>
+    </div>
+  </div>
+  <div class="panel" id="panelR">
+    <select class="series-select" id="selectR" onchange="changeSeries('R')"></select>
+    <div class="viewport" id="viewportR"><img class="mri-img" id="imgR" src=""/><div class="overlay-tl">SLICE <span id="numR">0</span>/<span id="totalR">0</span></div><div class="overlay-tr">Z:<span id="zoomR">1.0</span>×</div></div>
+    <input class="panel-slider" id="sliderR" type="range" min="0" max="0" value="0"/>
+    <div class="btn-row"><button onclick="step('R',-1)">‹</button><button class="play-btn" id="playR" onclick="togglePlay('R')">▶</button><button onclick="step('R',1)">›</button><button onclick="resetZoom('R')">⊡</button></div>
+    <div class="panel-controls"><div class="ctrl-title">RIGHT IMAGE</div>
+      <div class="ctrl-row"><span class="ctrl-label">Brightness</span><input class="ctrl-slider" type="range" id="brtR" min="0" max="400" value="100"><span class="ctrl-value" id="brtRv">1.0×</span><button class="ctrl-reset" onclick="resetCtrl('R','brt')">↺</button></div>
+      <div class="ctrl-row"><span class="ctrl-label">Contrast</span><input class="ctrl-slider" type="range" id="conR" min="0" max="400" value="100"><span class="ctrl-value" id="conRv">1.0×</span><button class="ctrl-reset" onclick="resetCtrl('R','con')">↺</button></div>
+      <div class="ctrl-row"><span class="ctrl-label">Gain</span><input class="ctrl-slider" type="range" id="gainR" min="0" max="400" value="100"><span class="ctrl-value" id="gainRv">1.0×</span><button class="ctrl-reset" onclick="resetCtrl('R','gain')">↺</button></div>
+      <div class="ctrl-row"><span class="ctrl-label">Zoom</span><input class="ctrl-slider" type="range" id="zoomSliderR" min="50" max="500" value="100"><span class="ctrl-value" id="zoomSliderRv">1.0×</span><button class="ctrl-reset" onclick="resetZoom('R')">↺</button></div>
+    </div>
+  </div>
+</div>
+<div id="single-panel">
+  <select class="series-select" id="selectS" onchange="changeSeries('S')"></select>
+  <div class="viewport" id="viewportS"><img class="mri-img" id="imgS" src=""/><div class="overlay-tl">SLICE <span id="numS">0</span>/<span id="totalS">0</span></div><div class="overlay-tr">Z:<span id="zoomS">1.0</span>×</div></div>
+  <input class="panel-slider" id="sliderS" type="range" min="0" max="0" value="0"/>
+  <div class="btn-row"><button onclick="step('S',-10)">«10</button><button onclick="step('S',-1)">‹</button><button class="play-btn" id="playS" onclick="togglePlay('S')">▶ Play</button><button onclick="step('S',1)">›</button><button onclick="step('S',10)">10»</button><button onclick="resetZoom('S')">⊡</button></div>
+  <div class="panel-controls"><div class="ctrl-title">IMAGE</div>
+    <div class="ctrl-row"><span class="ctrl-label">Brightness</span><input class="ctrl-slider" type="range" id="brtS" min="0" max="400" value="100"><span class="ctrl-value" id="brtSv">1.0×</span><button class="ctrl-reset" onclick="resetCtrl('S','brt')">↺</button></div>
+    <div class="ctrl-row"><span class="ctrl-label">Contrast</span><input class="ctrl-slider" type="range" id="conS" min="0" max="400" value="100"><span class="ctrl-value" id="conSv">1.0×</span><button class="ctrl-reset" onclick="resetCtrl('S','con')">↺</button></div>
+    <div class="ctrl-row"><span class="ctrl-label">Gain</span><input class="ctrl-slider" type="range" id="gainS" min="0" max="400" value="100"><span class="ctrl-value" id="gainSv">1.0×</span><button class="ctrl-reset" onclick="resetCtrl('S','gain')">↺</button></div>
+    <div class="ctrl-row"><span class="ctrl-label">Zoom</span><input class="ctrl-slider" type="range" id="zoomSliderS" min="50" max="500" value="100"><span class="ctrl-value" id="zoomSliderSv">1.0×</span><button class="ctrl-reset" onclick="resetZoom('S')">↺</button></div>
+  </div>
+</div>
+<div id="sync-bar">
+  <span style="color:#444;font-size:0.6rem">SYNC:</span>
+  <button class="sync-btn" id="syncOff" onclick="setSync('off')">Off</button>
+  <button class="sync-btn active" id="syncPct" onclick="setSync('pct')">By %</button>
+  <button class="sync-btn" id="syncSlice" onclick="setSync('slice')">By Slice</button>
+</div>
+
+<script>
+const SERIES=[
+  {label:'2014-08-04 · LSPINE · MIP-3DMYELO · 97sl',  base:'slices/',           total:97 },
+  {label:'2023-01-14 · LSPINE · 2DMYELO · 212sl',      base:'slices_2023/',      total:212},
+  {label:'2025-01-07 · LSPINE · T2 SAG · 15sl',        base:'misc_ls_t2sag/',    total:15 },
+  {label:'2025-01-07 · LSPINE · T1 SAG · 15sl',        base:'misc_ls_t1sag/',    total:15 },
+  {label:'2025-01-07 · LSPINE · T2 SAG FatSep · 11sl', base:'misc_ls_t2fatsep/', total:11 },
+  {label:'2025-01-07 · LSPINE · T2 COR · 13sl',        base:'misc_ls_t2cor/',    total:13 },
+  {label:'2025-01-07 · LSPINE · T2 AX · 13sl',         base:'misc_ls_t2ax/',     total:13 },
+  {label:'2025-01-07 · LSPINE · T2 AX 256 · 35sl',     base:'misc_ls_t2ax256/',  total:35 },
+  {label:'2025-01-07 · CSPINE · T2 SAG · 13sl',        base:'misc_cs_t2sag/',    total:13 },
+  {label:'2025-01-07 · CSPINE · T1 SAG · 13sl',        base:'misc_cs_t1sag/',    total:13 },
+  {label:'2025-01-07 · CSPINE · T2 SAG FatSep · 10sl', base:'misc_cs_t2fatsep/', total:10 },
+  {label:'2025-01-07 · CSPINE · 3DMYELO · 32sl',       base:'misc_cs_3dmyelo/',  total:32 },
+  {label:'2025-01-07 · CSPINE · T2 AX · 31sl',         base:'misc_cs_t2ax/',     total:31 },
+];
+
+function imgSrc(si,i){ return SERIES[si].base+'slice_'+String(i).padStart(3,'0')+'.jpg'; }
+
+const SIDES=['L','R','S'];
+const panels={};
+SIDES.forEach(side=>{
+  panels[side]={
+    side, seriesIdx:side==='R'?1:0, current:0, playing:false, interval:null,
+    zoom:1, panX:0, panY:0,
+    img:document.getElementById('img'+side),
+    slider:document.getElementById('slider'+side),
+    numEl:document.getElementById('num'+side),
+    totalEl:document.getElementById('total'+side),
+    zoomEl:document.getElementById('zoom'+side),
+    playBtn:document.getElementById('play'+side),
+    viewport:document.getElementById('viewport'+side),
+    zoomSlider:document.getElementById('zoomSlider'+side),
+    zoomSliderV:document.getElementById('zoomSlider'+side+'v'),
+    brt:document.getElementById('brt'+side), brtV:document.getElementById('brt'+side+'v'),
+    con:document.getElementById('con'+side), conV:document.getElementById('con'+side+'v'),
+    gain:document.getElementById('gain'+side),gainV:document.getElementById('gain'+side+'v'),
+  };
+});
+
+SIDES.forEach(side=>{
+  const sel=document.getElementById('select'+side);
+  SERIES.forEach((s,i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=s.label; sel.appendChild(o); });
+  sel.value=panels[side].seriesIdx;
+});
+
+let syncMode='pct';
+function show(side,n,fromSync){
+  const p=panels[side],s=SERIES[p.seriesIdx];
+  p.current=Math.max(0,Math.min(s.total-1,n));
+  p.img.src=imgSrc(p.seriesIdx,p.current);
+  p.slider.value=p.current; p.numEl.textContent=p.current; p.totalEl.textContent=s.total-1;
+  if(!fromSync&&syncMode!=='off'&&(side==='L'||side==='R')){
+    const other=side==='L'?'R':'L',os=SERIES[panels[other].seriesIdx];
+    show(other,syncMode==='pct'?Math.round((p.current/(s.total-1))*(os.total-1)):p.current,true);
+  }
+}
+function step(side,d){show(side,panels[side].current+d);}
+function changeSeries(side){
+  const idx=parseInt(document.getElementById('select'+side).value);
+  panels[side].seriesIdx=idx; panels[side].slider.max=SERIES[idx].total-1;
+  show(side,0); resetZoom(side);
+}
+function togglePlay(side){
+  const p=panels[side]; p.playing=!p.playing; p.playBtn.textContent=p.playing?'⏹':'▶ Play';
+  if(p.playing) p.interval=setInterval(()=>show(side,(p.current+1)%SERIES[p.seriesIdx].total),100);
+  else clearInterval(p.interval);
+}
+function applyTransform(side){
+  const p=panels[side];
+  p.img.style.transform=`translate(${p.panX}px,${p.panY}px) scale(${p.zoom})`;
+  p.zoomEl.textContent=p.zoom.toFixed(1);
+  p.zoomSlider.value=Math.round(p.zoom*100);
+  p.zoomSliderV.textContent=p.zoom.toFixed(1)+'×';
+}
+function setZoom(side,z,cx,cy){
+  const p=panels[side],vp=p.viewport,r=vp.getBoundingClientRect();
+  const ox=(cx!==undefined?cx:r.left+r.width/2)-r.left;
+  const oy=(cy!==undefined?cy:r.top+r.height/2)-r.top;
+  const prev=p.zoom; p.zoom=Math.max(0.5,Math.min(5,z));
+  p.panX=ox-(ox-p.panX)*(p.zoom/prev); p.panY=oy-(oy-p.panY)*(p.zoom/prev);
+  applyTransform(side);
+}
+function resetZoom(side){const p=panels[side];p.zoom=1;p.panX=0;p.panY=0;applyTransform(side);}
+function applyFilters(side){
+  const p=panels[side],b=p.brt.value/100,c=p.con.value/100,g=p.gain.value/100;
+  p.img.style.filter=`brightness(${b*g}) contrast(${c})`;
+  p.brtV.textContent=b.toFixed(1)+'×'; p.conV.textContent=c.toFixed(1)+'×'; p.gainV.textContent=g.toFixed(1)+'×';
+}
+function resetCtrl(side,ctrl){panels[side][ctrl].value=100;applyFilters(side);}
+function setSync(mode){
+  syncMode=mode;
+  ['Off','Pct','Slice'].forEach(m=>document.getElementById('sync'+m).classList.toggle('active',m.toLowerCase()===mode));
+}
+function setMode(mode){
+  const isC=mode==='compare';
+  document.getElementById('compare').style.display=isC?'flex':'none';
+  document.getElementById('single-panel').style.display=isC?'none':'flex';
+  document.getElementById('sync-bar').style.display=isC?'':'none';
+  document.getElementById('modeSingle').classList.toggle('active',!isC);
+  document.getElementById('modeCompare').classList.toggle('active',isC);
+}
+
+SIDES.forEach(side=>{
+  const p=panels[side];
+  [p.brt,p.con,p.gain].forEach(el=>el.addEventListener('input',()=>applyFilters(side)));
+  p.slider.addEventListener('input',()=>show(side,parseInt(p.slider.value)));
+  p.zoomSlider.addEventListener('input',()=>{
+    const r=p.viewport.getBoundingClientRect();
+    setZoom(side,p.zoomSlider.value/100,r.left+r.width/2,r.top+r.height/2);
+  });
+  p.viewport.addEventListener('wheel',e=>{
+    e.preventDefault();
+    if(e.ctrlKey||e.metaKey) setZoom(side,p.zoom*(e.deltaY<0?1.1:0.9),e.clientX,e.clientY);
+    else step(side,e.deltaY>0?1:-1);
+  },{passive:false});
+
+  let ts=null,lastDist=null,tsCurrent=null;
+  p.viewport.addEventListener('touchstart',e=>{
+    if(e.touches.length===1){ts={x:e.touches[0].clientX,y:e.touches[0].clientY};tsCurrent=p.current;lastDist=null;}
+    else if(e.touches.length===2){const dx=e.touches[0].clientX-e.touches[1].clientX,dy=e.touches[0].clientY-e.touches[1].clientY;lastDist=Math.sqrt(dx*dx+dy*dy);ts=null;}
+  },{passive:true});
+  p.viewport.addEventListener('touchmove',e=>{
+    e.preventDefault();
+    if(e.touches.length===2&&lastDist){
+      const dx=e.touches[0].clientX-e.touches[1].clientX,dy=e.touches[0].clientY-e.touches[1].clientY;
+      const dist=Math.sqrt(dx*dx+dy*dy);
+      const cx=(e.touches[0].clientX+e.touches[1].clientX)/2,cy=(e.touches[0].clientY+e.touches[1].clientY)/2;
+      setZoom(side,p.zoom*(dist/lastDist),cx,cy); lastDist=dist;
+    } else if(e.touches.length===1&&ts){
+      const dx=e.touches[0].clientX-ts.x,dy=e.touches[0].clientY-ts.y;
+      if(p.zoom>1.05){p.panX+=dx*0.5;p.panY+=dy*0.5;applyTransform(side);ts={x:e.touches[0].clientX,y:e.touches[0].clientY};}
+      else if(Math.abs(dx)>Math.abs(dy)&&Math.abs(dx)>8) show(side,tsCurrent-Math.round(dx/18));
+    }
+  },{passive:false});
+
+  let drag=false,dsx,dsy,dpx,dpy;
+  p.viewport.addEventListener('mousedown',e=>{if(p.zoom<=1)return;drag=true;dsx=e.clientX;dsy=e.clientY;dpx=p.panX;dpy=p.panY;});
+  window.addEventListener('mousemove',e=>{if(!drag)return;p.panX=dpx+(e.clientX-dsx);p.panY=dpy+(e.clientY-dsy);applyTransform(side);});
+  window.addEventListener('mouseup',()=>{drag=false;});
+});
+
+SIDES.forEach(side=>{
+  const p=panels[side];
+  p.slider.max=SERIES[p.seriesIdx].total-1;
+  applyFilters(side); applyTransform(side); show(side,0);
+});
+</script>
+</body>
+</html>
